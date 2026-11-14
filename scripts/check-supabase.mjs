@@ -19,12 +19,6 @@ try {
   secureConfig({ DATABASE_URL: process.env.AUTH_DATABASE_URL });
   identityPool = createPool(process.env.AUTH_DATABASE_URL);
   await verifyIdentity(identityPool);
-  const { rows: [schema] } = await pool.query(`SELECT
-    to_regprocedure('lookout.current_session_tenant()') IS NOT NULL AS session_migration,
-    (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname='lookout' AND c.relname IN ('inventory','locations','items','events','cases','reviews','actions','requests','audit')
-      AND c.relrowsecurity AND c.relforcerowsecurity) = 9 AS isolated`);
-  if (!schema?.session_migration || !schema.isolated) throw new Error('Apply all migrations before starting Lookout.');
   console.log('PASS restricted PostgreSQL runtime connection; expected RLS tables and session-bound tenant migration and separate identity permissions present.');
   console.log('Read-only preflight passed. Email delivery, browser login, TLS proxy, rollback and capacity still need staging verification.');
 } catch (error) {

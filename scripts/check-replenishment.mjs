@@ -1,7 +1,9 @@
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 const port=4181;
 const child=spawn(process.execPath,['scripts/demo-replenishment.mjs'],{env:{...process.env,PORT:String(port)},stdio:['ignore','pipe','inherit']});
+const closed = once(child, 'close');
 try {
  await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Demo startup timed out')),5000);child.once('exit',code=>{clearTimeout(timeout);reject(Error(`Demo exited ${code}`));});child.stdout.once('data',()=>{clearTimeout(timeout);resolve();});});
  const base=`http://127.0.0.1:${port}`;
@@ -17,4 +19,4 @@ try {
  assert.equal((await fetch(base+'/state',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.com'},body:'{}'})).status,400);
  assert.equal((await call('read',null,'__proto__')).status,400);
  console.log('Synthetic HTTP demo verified: page, detection, denied forged approval, tenant isolation, one-time review, standing policy, idempotent order/receipt, projection, private engine, origin and tenant validation.');
-}finally{child.kill();await new Promise(resolve=>child.once('close',resolve));}
+}finally{child.kill();await closed;}

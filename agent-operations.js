@@ -15,10 +15,14 @@ export function mountAgentOperations({ getInventory, updateInventory, addSample,
       const title = document.createElement('strong'); title.textContent = `${i + 1}. ${name}`;
       const status = document.createElement('p'); status.textContent = progress[i]; card.append(title, status); return card;
     }));
-    $('agent-review-form').hidden = !canReview || !record?.reviewRequired || Boolean(record?.review);
+    const canContinueReview = !record?.review || (record.status === 'needs-information'
+      && record.review.outcome === 'request-more-information');
+    $('agent-review-form').hidden = !canReview || !record?.reviewRequired || !canContinueReview;
     $('agent-apply').hidden = !canAct || record?.status !== 'approved' || applied;
     document.querySelectorAll('.agent-panel button, .agent-panel input, .agent-panel select').forEach(control => control.disabled = busy || disabled);
     for (const id of ['agent-item', 'agent-count', 'agent-trigger', 'agent-sample']) $(id).disabled = busy || disabled || !canCreate;
+    const approve = document.querySelector('#agent-review-form button[value="approve"]');
+    if (approve) approve.disabled = busy || disabled || !record?.proposedAction;
   }
   async function post(input) {
     if (postWorkflow) return postWorkflow(input);
@@ -40,6 +44,15 @@ export function mountAgentOperations({ getInventory, updateInventory, addSample,
     const item = await addSample(); refresh(); $('agent-item').value = item.id;
     $('agent-count').value = '5'; $('agent-status').textContent = 'Sample added: recorded 8 units. Run the synthetic count of 5.';
   }));
+  function renderEvidence() {
+    const facts = [...record.observedFacts, ...record.inferences].map(fact => fact.statement);
+    const evidence = event?.evidence.map(entry => `Evidence ${entry.id}: ${entry.description}`) ?? [];
+    $('agent-evidence').replaceChildren(...[...facts, ...record.unknowns, ...evidence].map(text => {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      return paragraph;
+    }));
+  }
   $('agent-event-form').addEventListener('submit', e => {
     e.preventDefault();
     const itemId = $('agent-item').value;
@@ -51,9 +64,7 @@ export function mountAgentOperations({ getInventory, updateInventory, addSample,
         evidence: [{ id: `sheet-${id}`, kind: 'manual-count-sheet', description: `Synthetic test count sheet reports ${observedQuantity} units. This is not a real physical observation.`, observedAt: timestamp, observedQuantity }] };
       const intake = await post({ stage: 'intake', event: input }); event = intake.event; refresh();
       const result = await post({ stage: 'reconcile', eventId: event.eventId, inventory: getInventory() }); record = result.caseRecord;
-      for (const text of [...record.observedFacts.map(f => f.statement), ...record.inferences.map(f => f.statement), ...record.unknowns, ...event.evidence.map(e => `Evidence ${e.id}: ${e.description}`)]) {
-        const p = document.createElement('p'); p.textContent = text; $('agent-evidence').append(p);
-      }
+      renderEvidence();
       $('agent-status').textContent = record.proposedAction ? 'Discrepancy ready for human review. Inventory has not changed.' : `Case: ${record.status}. No supported count change.`;
       details();
     });
@@ -70,7 +81,9 @@ export function mountAgentOperations({ getInventory, updateInventory, addSample,
   $('agent-apply').addEventListener('click', () => run(async () => {
     // Retain the successful response if browser storage fails, so retry only retries persistence.
     actionSnapshot ??= JSON.stringify(getInventory());
-    actionResult ??= await post({ stage: 'action', caseId: record.caseId, request: { actionRequestId: `ui-action:${record.caseId}` }, inventory: getInventory() });
+    const caseId = record.caseId;
+    const actionRequestId = caseId.length <= 190 ? `ui-action:${caseId}` : caseId;
+    actionResult ??= await post({ stage: 'action', caseId, request: { actionRequestId }, inventory: getInventory() });
     if (JSON.stringify(getInventory()) !== actionSnapshot) throw new Error('Browser inventory changed while applying. The server result was not saved.');
     updateInventory(actionResult.inventory); applied = true; record = actionResult.workflow.cases.find(c => c.caseId === record.caseId);
     details(actionResult); $('agent-status').textContent = 'Completed. Inventory and Activity history now show the approved count and audit entry.';
@@ -91,10 +104,8 @@ export function mountAgentOperations({ getInventory, updateInventory, addSample,
       record = saved?.cases.find(candidate => candidate.caseId === select.value);
       event = saved?.events.find(candidate => candidate.eventId === record?.eventId);
       actionResult = undefined; actionSnapshot = undefined; applied = record?.status === 'completed';
-      $('agent-evidence').replaceChildren();
-      if (record) for (const fact of [...record.observedFacts, ...record.inferences]) {
-        const p = document.createElement('p'); p.textContent = fact.statement; $('agent-evidence').append(p);
-      }
+      if (record) renderEvidence();
+      else $('agent-evidence').replaceChildren();
       details(); refresh();
     });
     queue.append(reload, label); document.querySelector('.agent-panel').append(queue);

@@ -170,12 +170,15 @@ inventoryRestockForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   try {
     const form = new FormData(inventoryRestockForm);
-    state = backend ? (await backend.mutate('receive', { itemId: form.get('itemId'), quantity: form.get('quantity') })).inventory : restockInventoryItem(state, form.get('itemId'), form.get('quantity'));
+    const itemId = form.get('itemId'), quantity = form.get('quantity');
+    const result = backend ? await backend.mutate('receive', { itemId, quantity }) : null;
+    state = result ? result.inventory : restockInventoryItem(state, itemId, quantity);
     saveState();
-    const entry = state.activity[0];
+    const entry = (result?.committedInventory ?? state).activity[0];
     inventoryRestockForm.reset();
     render();
-    showNotice(`${entry.quantity} ${entry.quantity === 1 ? 'unit' : 'units'} added to ${entry.itemName}. ${entry.quantityRemaining} on hand.`);
+    const onHand = state.inventoryItems.find(item => item.id === entry.itemId).quantityOnHand;
+    showNotice(`${entry.quantity} ${entry.quantity === 1 ? 'unit' : 'units'} added to ${entry.itemName}. ${onHand} on hand.`);
   } catch (error) {
     showNotice(error.message, 'error');
   }
@@ -185,12 +188,15 @@ restockForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   try {
     const form = new FormData(restockForm);
-    state = backend ? (await backend.mutate('begin', { itemId: form.get('itemId'), quantity: form.get('quantity') })).inventory : beginRestock(state, form.get('itemId'), form.get('quantity'));
-    const task = state.restockTasks[0];
+    const itemId = form.get('itemId'), quantity = form.get('quantity');
+    const result = backend ? await backend.mutate('begin', { itemId, quantity }) : null;
+    state = result ? result.inventory : beginRestock(state, itemId, quantity);
+    const task = (result?.committedInventory ?? state).restockTasks[0];
     saveState();
     restockForm.reset();
     render();
-    showNotice(`${task.quantity} units moved to a shelf restock. ${task.quantityAfter} remain in inventory.`);
+    const onHand = state.inventoryItems.find(item => item.id === task.itemId).quantityOnHand;
+    showNotice(`${task.quantity} units moved to a shelf restock. ${onHand} remain in inventory.`);
   } catch (error) {
     showNotice(error.message, 'error');
   }
@@ -221,13 +227,13 @@ agentOperations = mountAgentOperations({
     render();
   },
   async addSample() {
-    const stateBeforeSample = new Set(state.inventoryItems.map(item => item.id));
     const item = { name: 'Synthetic demo notebooks', count: 8, location: 'Demo back room' };
-    const next = backend ? (await backend.mutate('add', { item })).inventory : addInventoryItem(state, item);
+    const result = backend ? await backend.mutate('add', { item }) : null;
+    const next = result ? result.inventory : addInventoryItem(state, item);
     if (!backend) saveInventoryState(localStorage, next);
     state = next;
     render();
-    return next.inventoryItems.find(item => !stateBeforeSample.has(item.id));
+    return (result?.committedInventory ?? next).inventoryItems.at(-1);
   },
   disabled: Boolean(stateLoadError),
 });

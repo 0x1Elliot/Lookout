@@ -81,7 +81,7 @@ earlier checksums remain intact and repeated migration runs skip applied work.
   authorization, transactions and database-backed state. No localhost server is
   started by the function.
 - `vercel.json` rewrites API paths to that function and uses `public/` for assets.
-- `npm run build` copies exactly seven allowlisted browser files. The repository
+- `npm run build` copies eleven allowlisted browser files. The repository
   root, server source, local data, credentials, migrations, tests and binaries are
   not the public directory. The public root CA is bundled with the function.
 - Initialization is reused per warm function instance, with retry after failed
@@ -96,9 +96,11 @@ earlier checksums remain intact and repeated migration runs skip applied work.
   Provider controls and deployment-level abuse protection must be configured before
   opening public signup; verify effective behavior on the actual platform.
 
-These local checks validate the adapter and production asset build, not Vercel's
-remote build, routing or runtime environment. No Vercel project is linked and no
-CLI remote build/deployment has been performed. Test those after explicit approval.
+Local adapter and build checks use fixtures. Probe `GET /api/config` on the
+deployed host and require 200 with `mode: secure` and `authProvider: supabase`.
+An unauthenticated `GET /api/inventory` should return 401. If the API returns a
+startup 503, check Vercel function logs for the sanitized Lookout startup category
+and verify that the logs correspond to the affected deployment.
 
 ## Private runtime environment
 
@@ -122,9 +124,9 @@ intentionally leaves the eventual address unspecified.
 
 ## Public URL and Supabase account setup
 
-After main and the release are approved, choose an available stable Vercel HTTPS
-address. `lookout.vercel.app` is an example, not a reserved or verified domain.
-Use that exact origin for APP_ORIGIN and Supabase Auth's Site URL; allow only
+The repository's Vercel alias is `https://lookout-foosh1.vercel.app`. Use the
+stable HTTPS origin selected for the deployment for APP_ORIGIN and Supabase
+Auth's Site URL. Allow only
 intended confirmation redirect URLs. The standard Supabase confirmation URL
 confirms email at the provider, then returns to the application. Lookout discards
 provider token fragments and requires normal password sign-in. Confirm the email

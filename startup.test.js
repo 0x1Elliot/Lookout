@@ -127,3 +127,63 @@ test('retry after a rendering failure reloads instead of duplicating partial wor
   await boot.started;assert.equal(ui.ids['workspace-controls'].disabled,true);
   await boot.attempt();assert.equal(reloads,1);assert.equal(mounts,1);
 });
+
+test('workflow-only responses cannot advance the revision used for visible stock edits', async t => {
+  setup(t);
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/config') return Response.json({ mode: 'secure' });
+    if (path === '/api/agent/workflow') return Response.json({ revision: 2, inventory: { count: 10 } });
+    if (options.method === 'GET') {
+      return Response.json({ identity: { name: 'Worker', role: 'worker' }, revision: 1, inventory: { count: 8 } });
+    }
+    assert.equal(JSON.parse(options.body).expectedRevision, 1);
+    return Response.json({ error: 'Stale inventory revision. Reload and retry.' }, { status: 409 });
+  });
+  const backend = await connectBackend();
+  await backend.workflow({ stage: 'intake' });
+  await assert.rejects(backend.mutate('begin', { itemId: 'item', quantity: 2 }), { statusCode: 409 });
+});
+
+test('a committed stock retry keeps its receipt and displays refreshed stock and revision', async t => {
+  setup(t);
+  const writes = [];
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/config') return Response.json({ mode: 'secure' });
+    if (options.method === 'GET') {
+      if (++reads === 2) return Response.json({ error: 'Unavailable' }, { status: 503 });
+      return Response.json({
+        identity: { name: 'Worker', role: 'worker' }, revision: reads === 1 ? 1 : 3,
+        inventory: { count: reads === 1 ? 8 : 10 },
+      });
+    }
+    writes.push(JSON.parse(options.body));
+    if (writes.length === 1) throw new Error('Connection lost after write');
+    if (writes.length <= 3) return Response.json({ revision: 2, inventory: { count: 6 }, duplicate: true });
+    return Response.json({ revision: 4, inventory: { count: 9 }, duplicate: false });
+  });
+  const backend = await connectBackend(), args = { itemId: 'item', quantity: 2 };
+  await assert.rejects(backend.mutate('begin', args), /Connection lost/);
+  await assert.rejects(backend.mutate('begin', args), { statusCode: 503 });
+  const replay = await backend.mutate('begin', args);
+  assert.deepEqual(writes.slice(0, 3), [writes[0], writes[0], writes[0]]);
+  assert.deepEqual([replay.revision, replay.inventory.count, replay.committedInventory.count], [3, 10, 6]);
+  await backend.mutate('begin', { ...args, quantity: 1 });
+  assert.equal(writes[3].expectedRevision, 3);
+});
+
+test('workflow action retry keys stay valid for the longest supported identifiers', async t => {
+  setup(t);
+  const ids = [];
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/config') return Response.json({ mode: 'secure' });
+    if (path === '/api/agent/workflow') ids.push(JSON.parse(options.body).requestId);
+    return Response.json({ identity: { name: 'Worker', role: 'worker' }, revision: 1, inventory: {} });
+  });
+  const backend = await connectBackend();
+  const actionRequestId = 'x'.repeat(200);
+  await backend.workflow({ stage: 'action', request: { actionRequestId } });
+  await backend.workflow({ stage: 'action', request: { actionRequestId } });
+  await backend.workflow({ stage: 'action', request: { actionRequestId: 'existing' } });
+  assert.deepEqual(ids, [actionRequestId, actionRequestId, 'apply:existing']);
+});

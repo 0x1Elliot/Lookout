@@ -22,6 +22,13 @@ try {
   const tokens = Object.fromEntries(identities.map(x => [x.id, x.token]));
   pool = createPool(local.runtimeUrl); await verifyRuntime(pool);
   await assert.rejects(verifyRuntime(local.owner), /Unsafe/); passed('runtime role restrictions; owner rejected');
+  await local.owner.query('ALTER TABLE lookout.events DISABLE ROW LEVEL SECURITY');
+  try {
+    await assert.rejects(verifyRuntime(pool), /Unsafe/);
+  } finally {
+    await local.owner.query('ALTER TABLE lookout.events ENABLE ROW LEVEL SECURITY');
+  }
+  passed('runtime preflight rejects a database with disabled row-level security');
   let store = new PostgresStore(pool);
   const hash = role => tokenHash(tokens[role]);
   const execute = async (role, path, body) => {
@@ -56,12 +63,22 @@ try {
   passed('worker cannot review; reviewer cannot mutate stock');
   const added = await execute('worker','inventory',{operation:'add', expectedRevision:0,item:{name:"Notebook'); DROP TABLE lookout.items; --",count:8,location:'A'}});
   const itemId = added.inventory.inventoryItems[0].id;
+  await assert.rejects(execute('worker', 'inventory', {
+    operation: 'add', expectedRevision: 1, item: {name: 'x'.repeat(81), count: 1, location: 'A'},
+  }), error => error.statusCode === 400);
+  const deepJson = '{"operation":"receive","requestId":"deep","expectedRevision":1,"extra":'
+    + '['.repeat(15000) + '0' + ']'.repeat(15000) + '}';
+  const invalid = await http('/api/inventory', {method: 'POST', headers: authHeaders, body: deepJson});
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error, 'Request JSON is nested too deeply.');
+  assert.equal((await store.read(hash('worker'))).revision, 1);
+  passed('oversized item labels and excessive JSON nesting fail without committing');
   assert.equal(added.revision,1); passed('parameterized item insert retains SQL-like text');
   const timestamp = new Date().toISOString();
-  const event = id => ({ eventId:id, occurredAt:timestamp, source:'synthetic/database-test',type:'inventory-count-observed',itemId, observedQuantity:5,
-    evidence:[{id:'sheet-'+id,kind:'manual-count-sheet',description:'Synthetic five units',observedAt:timestamp,observedQuantity:5}] });
-  async function prepare(id) {
-    await execute('worker','workflow',{stage:'intake',event:event(id)});
+  const event = (id, count = 5) => ({ eventId:id, occurredAt:timestamp, source:'synthetic/database-test',type:'inventory-count-observed',itemId, observedQuantity:count,
+    evidence:[{id:'sheet-'+id,kind:'manual-count-sheet',description:`Synthetic ${count} units`,observedAt:timestamp,observedQuantity:count}] });
+  async function prepare(id, count) {
+    await execute('worker','workflow',{stage:'intake',event:event(id, count)});
     return execute('worker','workflow',{stage:'reconcile',eventId:id});
   }
   const reconciled = await prepare('count-1'); const caseId = reconciled.caseRecord.caseId;
@@ -92,13 +109,32 @@ try {
   assert.equal(race.filter(r=>r.status==='fulfilled').length,1); assert.equal(race.filter(r=>r.status==='rejected'&&r.reason.statusCode===409).length,1);
   passed('concurrent stock adjustments: one commit, one stale revision');
   let taskState = await store.read(hash('worker'));
-  const moved = await execute('worker','inventory',{operation:'begin',expectedRevision:taskState.revision,itemId,quantity:1});
+  const begin = {requestId:'durable-begin',operation:'begin',expectedRevision:taskState.revision,itemId,quantity:1};
+  const moved = await execute('worker','inventory',begin);
+  assert.equal(moved.inventory.inventoryItems[0].quantityOnHand,taskState.inventory.inventoryItems[0].quantityOnHand-1);
+  assert.equal((await execute('worker','inventory',begin)).duplicate,true);
   const finished = await execute('worker','inventory',{operation:'finish',expectedRevision:moved.revision,taskId:moved.inventory.restockTasks[0].id,outcome:'returned'});
   assert.equal(finished.inventory.inventoryItems[0].quantityOnHand,taskState.inventory.inventoryItems[0].quantityOnHand);
   await assert.rejects(execute('worker','inventory',{operation:'finish',expectedRevision:finished.revision,taskId:moved.inventory.restockTasks[0].id,outcome:'returned'}));
-  passed('durable shelf restock/return preserves units and rejects repeat completion');
-  await prepare('stale');
+  const movedAgain = await execute('worker','inventory',{operation:'begin',expectedRevision:finished.revision,itemId,quantity:1});
+  const shelved = await execute('worker','inventory',{operation:'finish',expectedRevision:movedAgain.revision,taskId:movedAgain.inventory.restockTasks[0].id,outcome:'shelf-restocked'});
+  assert.equal(shelved.inventory.inventoryItems[0].quantityOnHand,movedAgain.inventory.inventoryItems[0].quantityOnHand);
+  assert.equal(shelved.inventory.restockTasks[0].status,'shelf-restocked');
+  passed('durable start deducts once, Returned restores, Shelf restocked keeps deduction');
+  await prepare('stale', 3);
   await execute('reviewer','workflow',{stage:'review',caseId:'case:stale',decision:{decisionId:'decision-stale',outcome:'approve',rationale:'Synthetic evidence checked'}});
+  const firstDecision = {decisionId:'info-decision',outcome:'request-more-information',rationale:'Check the source'};
+  await prepare('review-history', 3);
+  await execute('reviewer','workflow',{stage:'review',caseId:'case:review-history',decision:firstDecision});
+  await assert.rejects(execute('reviewer','workflow',{
+    stage:'review',caseId:'case:review-history',decision:{...firstDecision,outcome:'approve'},
+  }), error => error.statusCode === 409);
+  const final = await execute('reviewer','workflow',{
+    stage:'review',caseId:'case:review-history',decision:{...firstDecision,decisionId:'info-final',outcome:'reject'},
+  });
+  assert.equal(final.caseRecord.reviewHistory.length,2);
+  assert.equal((await local.owner.query("SELECT count(*)::int AS n FROM lookout.reviews WHERE case_id='case:review-history'")).rows[0].n,2);
+  passed('review decision ID reuse cannot desynchronize case history and review audit rows');
   let current = await store.read(hash('worker'));
   await execute('worker','inventory',{operation:'receive',expectedRevision:current.revision,itemId,quantity:1});
   await assert.rejects(execute('worker','workflow',{stage:'action',caseId:'case:stale',request:{actionRequestId:'stale-action'}}),/changed since/); passed('approved stale action cannot overwrite stock');

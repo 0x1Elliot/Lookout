@@ -45,6 +45,9 @@ export async function verifyRuntime(pool) {
       WHERE n.nspname='lookout' AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)) AS owns_objects,
     pg_has_role(current_user, 'lookout_identity', 'member') AS identity_member,
     to_regprocedure('lookout.current_session_tenant()') IS NOT NULL AS session_bound,
+    (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='lookout' AND c.relname IN ('inventory','locations','items','events','cases','reviews','actions','requests','audit')
+      AND c.relrowsecurity AND c.relforcerowsecurity) = 9 AS forced_rls,
     has_schema_privilege(current_user, 'lookout', 'CREATE') AS owns_schema,
     has_table_privilege(current_user, 'lookout.audit', 'UPDATE') AS rewrites_audit,
     has_table_privilege(current_user, 'lookout.principals', 'INSERT,UPDATE,DELETE,TRUNCATE') AS changes_identity,
@@ -52,7 +55,7 @@ export async function verifyRuntime(pool) {
       WHERE has_table_privilege(current_user, 'lookout.' || history.name, 'UPDATE,DELETE,TRUNCATE')) AS rewrites_history
     FROM pg_roles r WHERE r.rolname=current_user`);
   if (!role?.member || role.rolsuper || role.rolbypassrls || role.rolcreaterole || role.rolcreatedb || role.rolreplication
-    || role.owns_objects || role.reads_principals || role.issues_sessions || role.identity_member || !role.session_bound
+    || role.owns_objects || role.reads_principals || role.issues_sessions || role.identity_member || !role.session_bound || !role.forced_rls
     || role.owns_schema || role.rewrites_audit || role.changes_identity || role.rewrites_history) throw new Error('Unsafe runtime database privileges. Use a restricted lookout_runtime login.');
 }
 

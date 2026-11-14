@@ -1,13 +1,13 @@
 import { randomBytes, scrypt as rawScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { fail, tokenHash } from './security.js';
+import { fail, isLoopbackDatabase, tokenHash } from './security.js';
 const scrypt = promisify(rawScrypt);
 const options = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
 export function authConfig(env = process.env) {
   const provider = env.LOOKOUT_AUTH ?? 'supabase';
   if (!['supabase','local-dev'].includes(provider)) throw new Error('LOOKOUT_AUTH must be supabase or local-dev.');
   if (provider === 'local-dev') {
-    if (env.NODE_ENV === 'production' || !['localhost','127.0.0.1','[::1]'].includes(new URL(env.DATABASE_URL).hostname)) throw new Error('Local development auth requires a local database and is forbidden in production.');
+    if (env.NODE_ENV === 'production' || !isLoopbackDatabase(new URL(env.DATABASE_URL))) throw new Error('Local development auth requires a local database and is forbidden in production.');
     const origin = env.APP_ORIGIN ?? 'http://127.0.0.1:4173';
     const localOrigin = new URL(origin);
     if (!['localhost','127.0.0.1','[::1]'].includes(localOrigin.hostname) || localOrigin.origin !== origin) throw new Error('Local development auth requires a loopback APP_ORIGIN.');

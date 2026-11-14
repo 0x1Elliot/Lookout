@@ -22,7 +22,7 @@ check('identity PostgreSQL URL and TLS policy',()=>{secureConfig({DATABASE_URL:e
 check('distinct database usernames',()=>{
   if(!present('DATABASE_URL')||!present('AUTH_DATABASE_URL'))return false;
   const a=new URL(env.DATABASE_URL),b=new URL(env.AUTH_DATABASE_URL);
-  return Boolean(a.username&&b.username&&a.username!==b.username);
+  return Boolean(a.username&&b.username&&decodeURIComponent(a.username)!==decodeURIComponent(b.username));
 });
 check('Supabase origin, application origin and publishable key',()=>{authConfig({...env,LOOKOUT_AUTH:'supabase'});return true;});
 for(const c of checks)console.log((c.ok?'PASS':'FAIL')+' '+c.name);

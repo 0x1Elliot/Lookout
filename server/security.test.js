@@ -20,3 +20,13 @@ test('remote database TLS configuration rejects ambiguous modes and bypass param
   assert.throws(()=>secureConfig({DATABASE_URL:'postgresql://runtime@remote.example/db?'+suffix}));
  }
 });
+
+
+test('rejects PostgreSQL query parameters that change the actual host or login', () => {
+  const local = 'postgresql://runtime@127.0.0.1/db';
+  for (const suffix of ['host=remote.example', '%68ost=remote.example', 'user=another-role', 'password=override']) {
+    assert.throws(() => secureConfig({ DATABASE_URL: local + '?' + suffix }), /URL authority/);
+  }
+  assert.throws(() => secureConfig({ DATABASE_URL: 'postgresql:///db' }), /hostname and login/);
+  assert.equal(secureConfig({ DATABASE_URL: local }).databaseUrl, local);
+});

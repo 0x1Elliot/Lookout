@@ -193,11 +193,9 @@ The integrated platform has passed its unit tests, 19 database/security check gr
 
 The original workflow demos, API scenarios, and documented curl checks are described in the [original walkthrough](docs/agent-operations.md). Fixture-based Auth tests are distinct from real email-delivery and browser signup/login verification.
 
-**Delivery status:** the integrated implementation brings the original dashboard and four-stage workflow together with authenticated PostgreSQL persistence. Migration 005 and the Vercel adapter are tested locally. Hosted Supabase still has migrations 001–004; applying 005, provisioning the separate identity login, merging the integration branch, and deploying publicly require approval and further verification.
+**Delivery status.** The dashboard, deterministic workflow, authenticated PostgreSQL storage, migration 005, and Vercel adapter are integrated in `main`. The production release requires separately verified hosted migration state, runtime configuration, and end-to-end checks. A successful static build does not establish API readiness.
 
 The release work still includes:
-
-- Completing the reviewed integration into `main`.
 - Applying the reviewed session-bound tenant mitigation after approval: migration 005 derives inventory RLS context from a valid session and separates identity/session issuance into a distinct restricted login. The identity service and a fully compromised backend remain trusted capabilities; credential separation is not a claim of protection against full process compromise.
 - Configuring the exact HTTPS application origin and Supabase confirmation redirects, then testing real signup, email confirmation, login, logout, and persistence in browsers.
 - Verifying the Vercel backend entry point, build output, database certificate packaging, and public URL behavior on desktop and mobile.

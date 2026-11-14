@@ -51,7 +51,6 @@ export async function connectBackend({ onAuthenticating = () => {} } = {}) {
     }, ...(input ? { body: JSON.stringify(input) } : {}), signal: AbortSignal.timeout(10000) });
     const result = await response.json();
     if (!response.ok) throw Object.assign(new Error(result.error ?? 'Request failed.'), { statusCode: response.status });
-    if (result.revision !== undefined) revision = result.revision;
     return result;
     } finally { pending = false; }
   }
@@ -75,6 +74,7 @@ export async function connectBackend({ onAuthenticating = () => {} } = {}) {
       }
     })();
   });
+  revision = initial.revision;
   const footer = document.querySelector('footer'); footer.textContent = `Signed in as ${identity.name} (${identity.role}). Inventory is saved on the server. `;
   const logout = document.createElement('button'); logout.textContent = 'Sign out';
   logout.addEventListener('click', async () => {
@@ -103,25 +103,39 @@ export async function connectBackend({ onAuthenticating = () => {} } = {}) {
   const reviewer = document.getElementById('agent-reviewer'); reviewer.value = identity.name; reviewer.readOnly = true;
   return {
     initial,
-    async read() { const result = await request('/api/inventory'); pendingMutation = undefined; return result; },
+    async read() {
+      const result = await request('/api/inventory');
+      revision = result.revision;
+      pendingMutation = undefined;
+      return result;
+    },
     async mutate(operation, args) {
+      if (pending) throw new Error('Another request is running. Try again when it finishes.');
       const signature = JSON.stringify({ operation, args });
       if (pendingMutation && pendingMutation.signature !== signature) throw new Error('An earlier stock request has an uncertain result. Refresh inventory before another change.');
       pendingMutation ??= { signature, body: { operation, ...args, expectedRevision: revision, requestId: crypto.randomUUID() } };
-      try {
-        const result = await request('/api/inventory', pendingMutation.body);
-        pendingMutation = undefined; return result;
-      } catch (error) {
+      const result = await request('/api/inventory', pendingMutation.body).catch(error => {
         if (error.statusCode && error.statusCode < 500) pendingMutation = undefined;
         throw error;
-      }
+      });
+      // Use the original snapshot for the operation's receipt and current stock for display.
+      // If refresh fails, keep the request ID so the next attempt still replays the write.
+      const latest = result.duplicate ? await request('/api/inventory') : result;
+      revision = latest.revision;
+      pendingMutation = undefined;
+      return { ...latest, duplicate: result.duplicate, committedInventory: result.inventory };
     },
     async workflow(input) {
       const { inventory, ...trustedInput } = input;
-      const result = await request('/api/agent/workflow', { ...trustedInput, requestId: input.stage === 'action' ? `apply:${input.request.actionRequestId}` : crypto.randomUUID() });
+      const actionId = input.request?.actionRequestId;
+      const requestId = input.stage === 'action' && typeof actionId === 'string'
+        ? (actionId.length <= 194 ? `apply:${actionId}` : actionId)
+        : crypto.randomUUID();
+      const result = await request('/api/agent/workflow', { ...trustedInput, requestId });
       if (input.stage !== 'action') return result;
       // A durable replay may contain an older snapshot; show the current server state.
       const latest = await request('/api/inventory');
+      revision = latest.revision;
       return { ...result, inventory: latest.inventory, workflow: latest.workflow, revision: latest.revision };
     },
   };

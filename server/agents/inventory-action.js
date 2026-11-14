@@ -29,7 +29,7 @@ export function executeInventoryAction(caseIdValue, request, inventory, workflow
     ? `${item.id}:${item.quantityOnHand}:${inventory.activity[0]?.id ?? 'no-activity'}:${inventory.activity.length}`
     : null;
   if (!item || item.quantityOnHand !== action.expectedQuantity || currentRevision !== record.inventoryRevision) {
-    throw new Error('Inventory changed since reconciliation; reconcile the event again before acting.');
+    throw new Error('Inventory changed since reconciliation; submit a fresh observation and obtain a new review.');
   }
 
   const updatedInventory = adjustInventoryCount(inventory, action.itemId, action.targetQuantity, {

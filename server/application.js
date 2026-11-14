@@ -1,4 +1,4 @@
-import { secureConfig } from './security.js';
+import { isLoopbackDatabase, secureConfig } from './security.js';
 import { authConfig, AccountAuth } from './auth.js';
 import { createPool, verifyRuntime, verifyIdentity } from './db/pool.js';
 import { PostgresStore } from './db/store.js';
@@ -15,8 +15,13 @@ export async function createApplication(env, assets = (_req,res) => res.writeHea
     if (security.mode !== 'secure') throw new Error('Deployed application requires secure mode.');
     accounts = authConfig(env);
     identity = secureConfig({ DATABASE_URL: env.AUTH_DATABASE_URL });
-    if (new URL(security.databaseUrl).username === new URL(identity.databaseUrl).username) {
+    const runtimeUrl = new URL(security.databaseUrl);
+    const identityUrl = new URL(identity.databaseUrl);
+    if (decodeURIComponent(runtimeUrl.username) === decodeURIComponent(identityUrl.username)) {
       throw new Error('Inventory and identity connections require separate logins.');
+    }
+    if (accounts.provider === 'local-dev' && !isLoopbackDatabase(identityUrl)) {
+      throw new Error('Local development auth requires a local identity database.');
     }
   } catch { throw startupFailure('configuration_invalid'); }
   const pool = createPool(security.databaseUrl), identityPool = createPool(identity.databaseUrl);

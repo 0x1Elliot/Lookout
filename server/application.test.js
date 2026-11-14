@@ -10,3 +10,17 @@ test('application rejects shared runtime/identity login instead of weakening cre
 test('local development auth reaches its normal separation check without requiring hosted provider configuration',async()=>{
  await assert.rejects(createApplication({NODE_ENV:'development',LOOKOUT_MODE:'secure',LOOKOUT_AUTH:'local-dev',DATABASE_URL:base.DATABASE_URL,AUTH_DATABASE_URL:base.DATABASE_URL}),error=>error.startupCategory==='configuration_invalid');
 });
+
+
+test('same effective username is rejected when one URI percent-encodes it', async () => {
+  const identityUrl = base.DATABASE_URL.replace('runtime@', '%72untime@');
+  await assert.rejects(createApplication({ ...base, AUTH_DATABASE_URL: identityUrl }),
+    error => error.startupCategory === 'configuration_invalid');
+});
+
+test('local development authentication rejects a remote identity database before connecting', async () => {
+  await assert.rejects(createApplication({
+    ...base, NODE_ENV: 'development', LOOKOUT_AUTH: 'local-dev', APP_ORIGIN: 'http://127.0.0.1:4173',
+    AUTH_DATABASE_URL: 'postgresql://identity@remote.example/db?sslmode=verify-full',
+  }), error => error.startupCategory === 'configuration_invalid');
+});

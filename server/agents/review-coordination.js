@@ -25,6 +25,9 @@ export function coordinateHumanReview(caseIdValue, input, workflowValue, { now =
       && (input.decidedAt === undefined || prior.decidedAt === input.decidedAt)) {
       return { workflow, caseRecord: record, duplicate: true };
     }
+    if (record.reviewHistory.some(review => review.decisionId === decisionId)) {
+      throw new Error('decisionId already belongs to a recorded decision.');
+    }
     if (record.status !== 'needs-information' || prior.outcome !== 'request-more-information') {
       throw new Error('A final reviewer decision is already recorded for this case.');
     }

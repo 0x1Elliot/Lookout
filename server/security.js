@@ -14,6 +14,8 @@ const permissions = {
 export function authorize(principal, operation) {
   if (!permissions[principal.role]?.includes(operation)) throw fail(403, 'Operation forbidden.');
 }
+export const isLoopbackDatabase = url => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+
 export function secureConfig(env = process.env) {
   const mode = env.LOOKOUT_MODE ?? 'secure';
   if (!['secure', 'demo'].includes(mode)) throw new Error('LOOKOUT_MODE must be secure or demo.');
@@ -24,8 +26,11 @@ export function secureConfig(env = process.env) {
   let url;
   try { url = new URL(env.DATABASE_URL); } catch { throw new Error('DATABASE_URL is required in secure mode.'); }
   if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('DATABASE_URL must use PostgreSQL.');
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (!local && (url.searchParams.getAll('sslmode').length !== 1 || url.searchParams.get('sslmode') !== 'verify-full')) throw new Error('Remote PostgreSQL requires sslmode=verify-full.');
+  if (!url.hostname || !url.username) throw new Error('PostgreSQL URL must specify a hostname and login.');
+  if (['host', 'user', 'password'].some(key => url.searchParams.has(key))) {
+    throw new Error('PostgreSQL hostname and credentials must be specified in the URL authority.');
+  }
+  if (!isLoopbackDatabase(url) && (url.searchParams.getAll('sslmode').length !== 1 || url.searchParams.get('sslmode') !== 'verify-full')) throw new Error('Remote PostgreSQL requires sslmode=verify-full.');
   if (['ssl','uselibpqcompat','sslnegotiation','sslcert','sslkey'].some(key => url.searchParams.has(key))) throw new Error('Unsupported database TLS override.');
   return { mode, databaseUrl: env.DATABASE_URL };
 }
