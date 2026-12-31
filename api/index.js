@@ -1,5 +1,6 @@
 import { createDeploymentHandler } from '../server/deployment.js';
 const handle = createDeploymentHandler();
+export default handle;
 export const GET = handle;
 export const POST = handle;
 export const PUT = handle;
