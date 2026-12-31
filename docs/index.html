@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f1f33">
+    <meta name="description" content="Lookout makes inventory changes visible, reviewable, and explainable. Explore a synthetic inventory workflow.">
+    <title>Lookout — Inventory you can explain</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./showcase.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="Lookout home"><span class="brand-mark">L</span> Lookout</a>
+      <nav aria-label="Main navigation">
+        <a href="#workflow">How it works</a>
+        <a href="#principles">Built for trust</a>
+        <a class="nav-cta" href="#demo">Try the demo</a>
+      </nav>
+    </header>
+    <main id="top">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">INVENTORY OPERATIONS, MADE CLEAR</p>
+          <h1>Know what changed.<br><span>Know what happens next.</span></h1>
+          <p class="hero-text">Lookout connects stock records, replenishment work, and reviewed corrections in one workflow people can follow and explain.</p>
+          <div class="hero-actions">
+            <a class="button button-light" href="#demo">Explore the interactive demo <span aria-hidden="true">↓</span></a>
+            <a class="text-link" href="#workflow">See the workflow</a>
+          </div>
+          <p class="hero-note">A product showcase with fictional data. No account or backend required.</p>
+        </div>
+        <div class="hero-art" aria-label="Illustration of inventory records and a reviewed count discrepancy">
+          <div class="art-top"><span class="live-dot"></span> INVENTORY SNAPSHOT <span class="art-date">SAMPLE</span></div>
+          <div class="art-item">
+            <span class="product-icon" aria-hidden="true">▤</span>
+            <div><strong>Blue notebooks</strong><small>Stationery · Shelf A3</small></div>
+            <strong class="quantity">8 <small>on hand</small></strong>
+          </div>
+          <div class="art-case">
+            <div class="case-head"><span class="warning-icon" aria-hidden="true">!</span><strong>Count needs a decision</strong><span class="tag">REVIEW</span></div>
+            <p>Observed count differs from the recorded stock.</p>
+            <div class="count-compare"><span>Recorded <strong>8</strong></span><span class="compare-arrow" aria-hidden="true">→</span><span>Observed <strong>5</strong></span><span class="variance">−3 units</span></div>
+            <div class="approval-line"><span class="avatar">R</span><span>Correction waits for a reviewer</span><span class="lock" aria-hidden="true">●</span></div>
+          </div>
+          <div class="art-foot"><span>Evidence attached</span><span>·</span><span>Inventory unchanged until approved</span></div>
+        </div>
+      </section>
+
+      <section class="proof-strip" aria-label="Lookout product principles">
+        <div><strong>See the whole picture</strong><span>Stock · locations · tasks · activity</span></div>
+        <div><strong>Keep people in control</strong><span>Review before consequential changes</span></div>
+        <div><strong>Trace every decision</strong><span>Evidence · rationale · outcome</span></div>
+      </section>
+
+      <section class="section workflow-section" id="workflow">
+        <div class="section-heading">
+          <div><p class="eyebrow">FROM SIGNAL TO ACCOUNTABLE ACTION</p><h2>A discrepancy is a question, not an answer.</h2></div>
+          <p>Lookout keeps the reported observation, the calculated difference, and the decision to change stock distinct.</p>
+        </div>
+        <ol class="steps">
+          <li><span class="step-number">01</span><h3>Capture</h3><p>Record the count, source, time, item, and supporting evidence.</p></li>
+          <li><span class="step-number">02</span><h3>Reconcile</h3><p>Compare the observation with stock on record. Make unknowns explicit.</p></li>
+          <li><span class="step-number">03</span><h3>Review</h3><p>A person checks the evidence and records a reasoned decision.</p></li>
+          <li><span class="step-number">04</span><h3>Apply</h3><p>Only an approved, current correction updates the inventory record.</p></li>
+        </ol>
+      </section>
+
+      <section class="demo-section" id="demo" aria-labelledby="demo-title">
+        <div class="demo-intro">
+          <p class="eyebrow">TRY A SYNTHETIC SCENARIO</p>
+          <h2 id="demo-title">Eight recorded. Five counted.</h2>
+          <p>Walk through a fictional count discrepancy. The controls below update this page only; no data is sent anywhere.</p>
+          <div class="demo-warning"><span aria-hidden="true">◇</span><span><strong>Simulation only</strong><br>Sample item and counts. This showcase does not connect to a store, warehouse, or live Lookout workspace.</span></div>
+        </div>
+        <div class="demo-board" id="demo">
+          <div class="board-header"><span>WORKSPACE / DEMO STORE</span><span class="board-chip">LOCAL SIMULATION</span></div>
+          <div class="board-stock">
+            <div><span class="eyebrow">BLUE NOTEBOOKS · SHELF A3</span><strong><span id="quantity">8</span> <small>units on hand</small></strong></div>
+            <span class="stock-state">Inventory record</span>
+          </div>
+          <div class="board-case">
+            <div class="case-top"><div><span class="eyebrow">COUNT RECONCILIATION</span><h3>Physical count variance</h3></div><span id="case-status" class="state-chip" data-state="ready">No open case</span></div>
+            <div class="evidence-row"><span>Record <strong>8 units</strong></span><span aria-hidden="true">→</span><span>Observed <strong>5 units</strong></span><span class="variance">3 fewer than recorded</span></div>
+            <p class="evidence-note">Evidence: synthetic shelf count · Item: Blue notebooks · Cause: not established</p>
+            <button id="detect-action" class="button button-primary" type="button" data-action="detect">Create count case</button>
+            <div id="review-actions" class="button-row" hidden>
+              <button class="button button-primary" type="button" data-action="approve">Approve count</button>
+              <button class="button button-secondary" type="button" data-action="reject">Reject correction</button>
+            </div>
+            <button id="apply-action" class="button button-primary" type="button" data-action="apply" hidden>Apply approved count</button>
+          </div>
+          <div class="audit-box">
+            <div class="audit-heading"><strong>Activity trail</strong><span>DEMO RECORD</span></div>
+            <ol id="audit-history" aria-live="polite"></ol>
+          </div>
+          <div class="board-footer"><span>This demo runs in your browser</span><button class="reset-button" type="button" data-action="reset">Reset scenario</button></div>
+        </div>
+      </section>
+
+      <section class="section principles" id="principles">
+        <div class="section-heading">
+          <div><p class="eyebrow">OPERATIONAL CLARITY, BY DESIGN</p><h2>Useful tools earn trust in the details.</h2></div>
+          <p>Lookout helps operations teams understand stock and act deliberately—not make unsupported claims about why a discrepancy happened.</p>
+        </div>
+        <div class="principle-grid">
+          <article><span aria-hidden="true">↗</span><h3>Work stays visible</h3><p>See what is on hand, where it is stored, what is moving, and what still needs an outcome.</p></article>
+          <article><span aria-hidden="true">✓</span><h3>Changes have a basis</h3><p>Keep source observations, evidence, reviewer rationale, and the resulting action connected.</p></article>
+          <article><span aria-hidden="true">↺</span><h3>Retries stay accountable</h3><p>Designed for repeat requests and stale records so an uncertain retry does not quietly double-apply work.</p></article>
+        </div>
+      </section>
+      <section class="closing">
+        <p class="eyebrow">BUILT FOR THE PEOPLE WHO KEEP GOODS MOVING</p>
+        <h2>Inventory you can explain.<br>Decisions you can trace.</h2>
+        <a class="button button-light" href="#top">Back to the beginning ↑</a>
+      </section>
+    </main>
+    <footer><a class="brand" href="#top"><span class="brand-mark">L</span> Lookout</a><p>Product showcase · Synthetic scenario · No live inventory connections</p></footer>
+    <script type="module" src="./showcase.js"></script>
+  </body>
+</html>
